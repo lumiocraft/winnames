@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 RESERVED = {"CON", "PRN", "AUX", "NUL", *{f"COM{i}" for i in range(1, 10)}, *{f"LPT{i}" for i in range(1, 10)},
             "COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b9", "LPT\u00b2", "LPT\u00b3"}
-ILLEGAL = '<>:"|?*'
+ILLEGAL = '<>:"|?*\\'
 MAX_PATH = 260          # classic limit, counted for the full path including the drive prefix
 MAX_COMPONENT = 255     # per name, in UTF-16 units on NTFS
 
@@ -64,15 +64,15 @@ def fold_key(name: str) -> str:
 
 
 def path_issues(rel_path: str, root_len: int):
-    """Issues for one relative path (components separated by '/'). root_len is the length of the root folder path."""
+    """Issues for one relative path (components separated by '/'). root_len is the length of the root folder path in UTF-16 units."""
     parts = rel_path.split("/")
     for p in parts:
         for rule, detail, fixable in component_issues(p):
             yield Issue(rel_path, rule, f"'{p}': {detail}", fixable)
-    full = root_len + 1 + len(rel_path)
+    full = root_len + 1 + utf16_len(rel_path)
     if full >= MAX_PATH:
         yield Issue(rel_path, "path-too-long",
-                    f"{full} characters with the scan root, Windows classic limit is {MAX_PATH - 1}", False)
+                    f"{full} UTF-16 characters with the scan root, Windows classic limit is {MAX_PATH - 1}", False)
 
 
 def collisions(rel_paths):
@@ -81,7 +81,7 @@ def collisions(rel_paths):
     out = []
     for p in sorted(rel_paths):
         parent, _, name = p.rpartition("/")
-        key = (parent.lower() if parent else "", fold_key(name))
+        key = (fold_key(parent), fold_key(name))
         if key in seen and seen[key] != p:
             out.append(Issue(p, "case-collision",
                              f"differs from '{seen[key].rpartition('/')[2]}' only by case or Unicode form; "
