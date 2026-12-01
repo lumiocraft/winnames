@@ -136,5 +136,90 @@ class Cli(unittest.TestCase):
             self.assertEqual(data["scanned"], 1)
 
 
+class ReviewFixes(Cli):
+    def test_backslash_flagged(self):
+        self.assertIn("illegal-char", rules("a\\b"))
+        self.assertEqual(rename_suggestion("a\\b"), "a_b")
+
+    def test_path_length_counts_utf16(self):
+        # 100 astral characters are 100 code points but 200 UTF-16 units
+        rel = "\U0001F600" * 100
+        self.assertIn("path-too-long", {i.rule for i in scan_paths([rel], 100)})
+        self.assertNotIn("path-too-long", {i.rule for i in scan_paths(["a" * 100], 100)})
+
+    def test_parent_folders_fold_like_names(self):
+        out = collisions(["caf\u00e9/x.txt", "cafe\u0301/X.txt"])
+        self.assertEqual(len(out), 1)
+        self.assertEqual(len(collisions(["A/x.txt", "a/x.txt"])), 1)
+
+    @unittest.skipIf(os.name == "nt", "these names cannot be created on Windows")
+    def test_json_with_fix_is_one_document(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            self.make(d, ["a:b.txt"])
+            rc, out, _ = self.run_cli(d, "--json", "--fix")
+            data = json.loads(out)  # raises if human text follows the JSON
+            self.assertEqual(data["rename_plan"], [{"from": "a:b.txt", "to": "a_b.txt"}])
+            self.assertIn("a:b.txt", os.listdir(d))
+
+    def test_json_apply_needs_yes(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc, _, err = self.run_cli(d, "--json", "--apply")
+            self.assertEqual(rc, 2)
+
+    @unittest.skipIf(os.name == "nt", "these names cannot be created on Windows")
+    def test_suffix_keeps_counting_until_free(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.make(d, ["a:b.txt", "a?b.txt", "a*b.txt", "a_b.txt"])
+            self.run_cli(d, "--apply", "--yes")
+            self.assertEqual(sorted(os.listdir(d)), ["a_b.txt", "a_b_2.txt", "a_b_3.txt", "a_b_4.txt"])
+
+    @unittest.skipIf(os.name == "nt", "these names cannot be created on Windows")
+    def test_failed_rename_is_reported_not_a_traceback(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            self.make(d, ["a:b.txt", "c:d.txt"])
+            real = os.rename
+            def flaky(src, dst):
+                if "c:d" in src:
+                    raise PermissionError(13, "Permission denied", src)
+                return real(src, dst)
+            with mock.patch.object(os, "rename", flaky):
+                rc, out, err = self.run_cli(d, "--apply", "--yes")
+            self.assertEqual(rc, 1)
+            self.assertIn("Renamed 1 of 2", out)
+            self.assertIn("FAILED c:d.txt: Permission denied", out)
+            self.assertIn("a_b.txt", os.listdir(d))
+
+    def test_unreadable_folder_makes_scan_incomplete(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            self.make(d, ["ok.txt"])
+            real_walk = os.walk
+            def walk(top, topdown=True, onerror=None, followlinks=False):
+                if onerror:
+                    onerror(PermissionError(13, "Permission denied", os.path.join(top, "secret")))
+                return real_walk(top, topdown, onerror, followlinks)
+            with mock.patch.object(os, "walk", walk):
+                rc, out, err = self.run_cli(d)
+            self.assertEqual(rc, 1)
+            self.assertIn("could not read", err)
+            self.assertIn("incomplete", out)
+            self.assertNotIn("No Windows naming problems found.", out)
+
+    def test_python_dash_m_keeps_exit_codes(self):
+        """`python -m lumio_winnames` must return the real exit code (checked as a subprocess)."""
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as d:
+            clean = os.path.join(d, "clean")
+            os.makedirs(clean)
+            open(os.path.join(clean, "a.txt"), "w").close()
+            ok = subprocess.run([sys.executable, "-m", "lumio_winnames", clean], capture_output=True)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            bad = subprocess.run([sys.executable, "-m", "lumio_winnames", os.path.join(d, "nope")], capture_output=True)
+            self.assertEqual(bad.returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
