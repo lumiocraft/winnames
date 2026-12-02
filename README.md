@@ -4,6 +4,20 @@ Find file names that break on Windows, or break when files move between Windows,
 
 Typical case: a repo, a backup or a zip made on Linux or macOS will not check out, extract or sync on Windows, and the error message does not tell you which file is the problem.
 
+## How it works, step by step
+
+**1. The problem.** A folder made on Linux or macOS. These names will not check out, extract or sync on Windows.
+
+![A folder with names Windows cannot use](docs/1-problem.png)
+
+**2. Run `winnames . --apply`.** It reports every problem, prints a rename plan, and waits for you to type `yes`. Nothing is overwritten.
+
+![Report, rename plan and confirmation](docs/2-apply.png)
+
+**3. The result.** Four names were fixed mechanically. The case collision between `IMG.jpg` and `img.JPG` needs your decision, so it is reported and left alone. The exit code stays 1 until you resolve it.
+
+![Re-run after the fix: only the case collision is left](docs/3-result.png)
+
 ## What it finds
 
 | Rule | Example | Why it matters |
