@@ -41,12 +41,14 @@ while kill -0 $runpid 2>/dev/null; do
     rss=$(awk '/VmRSS/{printf "%.1f",$2/1024}' /proc/$p/status); fds=$(ls /proc/$p/fd 2>/dev/null | wc -l)
     ha=""; hi=""; gr=""
     if [ "${pports[$i]}" != 0 ]; then
-      h=$(curl -s -m 5 "http://127.0.0.1:${pports[$i]}/debug/pprof/heap?debug=1" || true)
+      h=$(curl -s -m 5 "http://127.0.0.1:${pports[$i]}/debug/pprof/heap?gc=1&debug=1" || true)
       ha=$(echo "$h" | awk '/^# HeapAlloc =/{printf "%.1f",$4/1048576}'); hi=$(echo "$h" | awk '/^# HeapInuse =/{printf "%.1f",$4/1048576}')
       gr=$(curl -s -m 5 "http://127.0.0.1:${pports[$i]}/debug/pprof/goroutine?debug=1" | head -1 | awk '{print $4}')
     fi
     echo "$t,${names[$i]},$rss,$fds,$ha,$hi,$gr" >> "$out/samples.csv"
   done
+  if [ $t -ge 120 ] && [ ! -f "$out/heap-120s.pb.gz" ]; then curl -s -m 20 "http://127.0.0.1:6060/debug/pprof/heap?gc=1" -o "$out/heap-120s.pb.gz"; fi
+  if [ $t -ge $((dur-45)) ] && [ ! -f "$out/heap-final.pb.gz" ]; then curl -s -m 20 "http://127.0.0.1:6060/debug/pprof/heap?gc=1" -o "$out/heap-final.pb.gz"; fi
   sleep 30
 done
 wait $runpid; echo "run exit code: $?" | tee "$out/exit.txt"
