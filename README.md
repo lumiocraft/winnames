@@ -1,4 +1,4 @@
-# lumio-winnames
+# winnames
 
 Find file names that break on Windows, or break when files move between Windows, Linux and macOS. Report-only by default. Python standard library only, no network, no telemetry.
 
@@ -22,19 +22,19 @@ Typical case: a repo, a backup or a zip made on Linux or macOS will not check ou
 Needs Python 3.9 or newer.
 
 ```sh
-pip install https://github.com/lumiocraft/lumio-winnames/releases/latest/download/lumio_winnames-0.1.1-py3-none-any.whl
-lumio-winnames --help
+pip install https://github.com/lumiocraft/winnames/releases/latest/download/winnames-0.1.1-py3-none-any.whl
+winnames --help
 ```
 
-On Windows PowerShell the same `pip install` line works. If `lumio-winnames` is not found, use `python -m lumio_winnames`. There is no single-file download: it is a wheel only.
+On Windows PowerShell the same `pip install` line works. If `winnames` is not found, use `python -m winnames`. There is no single-file download: it is a wheel only.
 
 ## Use
 
 ```sh
-lumio-winnames path/to/folder        # report
-lumio-winnames path/to/folder --json # one JSON document: issues, unreadable folders, rename plan and results
-lumio-winnames path/to/folder --fix  # print a rename plan, change nothing
-lumio-winnames path/to/folder --apply   # rename after you type yes
+winnames path/to/folder        # report
+winnames path/to/folder --json # one JSON document: issues, unreadable folders, rename plan and results
+winnames path/to/folder --fix  # print a rename plan, change nothing
+winnames path/to/folder --apply   # rename after you type yes
 ```
 
 Example (`--fix` on a small test folder, output from a real run):

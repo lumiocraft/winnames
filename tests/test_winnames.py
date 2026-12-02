@@ -4,8 +4,8 @@ import os
 import tempfile
 import unittest
 
-from lumio_winnames.core import collisions, component_issues, rename_suggestion, scan_paths
-from lumio_winnames import cli
+from winnames.core import collisions, component_issues, rename_suggestion, scan_paths
+from winnames import cli
 
 
 def rules(name):
@@ -208,16 +208,16 @@ class ReviewFixes(Cli):
             self.assertNotIn("No Windows naming problems found.", out)
 
     def test_python_dash_m_keeps_exit_codes(self):
-        """`python -m lumio_winnames` must return the real exit code (checked as a subprocess)."""
+        """`python -m winnames` must return the real exit code (checked as a subprocess)."""
         import subprocess
         import sys
         with tempfile.TemporaryDirectory() as d:
             clean = os.path.join(d, "clean")
             os.makedirs(clean)
             open(os.path.join(clean, "a.txt"), "w").close()
-            ok = subprocess.run([sys.executable, "-m", "lumio_winnames", clean], capture_output=True)
+            ok = subprocess.run([sys.executable, "-m", "winnames", clean], capture_output=True)
             self.assertEqual(ok.returncode, 0, ok.stderr)
-            bad = subprocess.run([sys.executable, "-m", "lumio_winnames", os.path.join(d, "nope")], capture_output=True)
+            bad = subprocess.run([sys.executable, "-m", "winnames", os.path.join(d, "nope")], capture_output=True)
             self.assertEqual(bad.returncode, 2)
 
 

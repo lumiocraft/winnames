@@ -81,7 +81,7 @@ def apply_plan(root, plan):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="lumio-winnames",
+    ap = argparse.ArgumentParser(prog="winnames",
         description="Find file names that break on Windows or when files move between Windows, Linux and macOS.")
     ap.add_argument("root", nargs="?", default=".", help="folder to scan (default: current folder)")
     ap.add_argument("--json", action="store_true",
@@ -92,10 +92,10 @@ def main(argv=None):
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
     if not os.path.isdir(a.root):
-        print(f"lumio-winnames: not a folder: {a.root}", file=sys.stderr)
+        print(f"winnames: not a folder: {a.root}", file=sys.stderr)
         return 2
     if a.json and a.apply and not a.yes:
-        print("lumio-winnames: --json with --apply needs --yes (there is no prompt in JSON mode)", file=sys.stderr)
+        print("winnames: --json with --apply needs --yes (there is no prompt in JSON mode)", file=sys.stderr)
         return 2
     root = os.path.abspath(a.root)
     rels, errors = walk(root)
@@ -107,7 +107,7 @@ def main(argv=None):
     for i in issues:
         say(f"  [{i.rule}] {i.path}\n      {i.detail}")
     for e in errors:
-        print(f"lumio-winnames: could not read {e}", file=sys.stderr)
+        print(f"winnames: could not read {e}", file=sys.stderr)
     say(f"{len(issues)} problem(s) found." if issues else
         ("No Windows naming problems found." if not errors else "No problems in the folders that could be read."))
     if errors:
