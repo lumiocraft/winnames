@@ -1,0 +1,29 @@
+# Two scenarios reuse one login through include. The shared file is a plain
+# step list; what it extracts (token) is visible to the steps after it.
+name: include-shared-steps
+target: {base_url: http://localhost:8787}
+feeders:
+  - {name: users, file: users.csv, strategy: circular}
+scenarios:
+  - name: grades
+    workload: {model: closed, vus: 4, duration: 8s}
+    think: {kind: fixed, mean: 100ms}
+    steps:
+      - {name: sign_in, include: shared/login.yaml, group: auth}
+      - name: grades
+        http: {path: "/grades?page=1&size=5", headers: {Authorization: "Bearer {{token}}"}}
+        checks: [{kind: json_eq, expr: size, value: "5"}]
+  - name: cart
+    workload: {model: closed, vus: 4, duration: 8s}
+    think: {kind: fixed, mean: 100ms}
+    steps:
+      - {name: sign_in, include: shared/login.yaml, group: auth}
+      - name: add
+        http:
+          method: POST
+          path: /cart/add
+          headers: {Authorization: "Bearer {{token}}", Content-Type: application/json}
+          body: '{"sku": "A1"}'
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}

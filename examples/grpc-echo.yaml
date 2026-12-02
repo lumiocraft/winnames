@@ -1,0 +1,25 @@
+# gRPC unary and streaming. Point base_url at any gRPC server that enables
+# server reflection (the built-in mock speaks HTTP only, so this example
+# needs a real server, for example a local grpcurl-style test server).
+name: grpc-echo
+target:
+  base_url: http://localhost:50051
+scenarios:
+  - name: echo
+    workload: {model: closed, vus: 2, iterations: 5}
+    steps:
+      - name: unary
+        grpc:
+          rpc: echotest.v1.Echo/Unary
+          message: '{"text": "hello {{vu}}"}'
+        checks:
+          - {kind: status, value: "0"}
+          - {kind: body_contains, value: "echo:hello"}
+      - name: watch
+        grpc:
+          rpc: echotest.v1.Echo/ServerStream
+          stream: server
+          message: '{"text": "go"}'
+          max_recv: 10
+        checks:
+          - {kind: status, value: "0"}

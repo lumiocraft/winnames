@@ -1,0 +1,22 @@
+# Hold a WebSocket per VU and read pushed messages.
+name: websocket-ticker
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: subscribers
+    workload: {model: closed, vus: 25, duration: 15s}
+    steps:
+      - name: connect
+        protocol: ws
+        ws: {action: connect, path: "/m/ws/ws/ticker?ms=100"}
+      - name: tick1
+        protocol: ws
+        ws: {action: expect, timeout: 2s}
+      - name: tick2
+        protocol: ws
+        ws: {action: expect, timeout: 2s}
+      - name: leave
+        protocol: ws
+        ws: {action: close}
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}

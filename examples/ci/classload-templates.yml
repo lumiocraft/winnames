@@ -1,0 +1,69 @@
+# Example GitHub Actions workflow: run a classload template as a quality gate.
+# Copy to .github/workflows/. It builds classload from source, starts the built-in
+# mock, runs one template and fails the job when a threshold fails or the run
+# regresses against the baseline stored from the last main-branch run.
+#
+# Only point this at the mock or at a system you own. Never at a third-party site.
+name: classload-gate
+on:
+  pull_request:
+  schedule:
+    - cron: "17 2 * * *"   # nightly, for soak and stress
+  workflow_dispatch:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {template: login,      thresholds: "http_req_duration:p(95)<400\nhttp_req_failed:rate<0.01"}
+          - {template: rest-crud,  thresholds: "http_req_duration:p(95)<300\nhttp_req_failed:rate<0.01"}
+          - {template: checkout,   thresholds: "http_req_duration:p(99)<800\nhttp_req_failed:rate<0.01"}
+          - {template: spike,      thresholds: "http_req_duration:p(99)<1000\nhttp_req_failed:rate<0.05"}
+          - {template: stress,     thresholds: "http_req_failed:rate<0.1"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.23"}
+      - name: Build classload
+        run: CGO_ENABLED=0 go build -trimpath -o classload ./cmd/classload
+      - name: Start the mock
+        run: |
+          ./classload mock &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8787/healthz && break; sleep 0.5; done
+      - name: Fetch the baseline (optional)
+        uses: actions/cache/restore@v4
+        with:
+          path: baseline-${{ matrix.template }}.json
+          key: classload-baseline-${{ matrix.template }}-${{ github.base_ref || github.ref_name }}
+          restore-keys: classload-baseline-${{ matrix.template }}-
+      - name: Run the template
+        working-directory: internal/templates/library
+        run: ../../../classload run -quiet -summary-json "$GITHUB_WORKSPACE/run-${{ matrix.template }}.json" ${{ matrix.template }}.yaml
+        # exit 1 here already means a threshold written in the template failed
+      - name: Gate
+        if: always()
+        run: |
+          args=(--summary run-${{ matrix.template }}.json --github --junit junit-${{ matrix.template }}.xml)
+          while IFS= read -r t; do [ -n "$t" ] && args+=(--threshold "$t"); done <<< "$(printf '%b' '${{ matrix.thresholds }}')"
+          if [ -f baseline-${{ matrix.template }}.json ]; then
+            args+=(--baseline baseline-${{ matrix.template }}.json --regression http_req_duration:p95:+25%)
+          fi
+          ./classload gate "${args[@]}"
+      - name: Save the baseline on main
+        if: github.ref == 'refs/heads/main' && success()
+        run: cp run-${{ matrix.template }}.json baseline-${{ matrix.template }}.json
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main' && success()
+        with:
+          path: baseline-${{ matrix.template }}.json
+          key: classload-baseline-${{ matrix.template }}-${{ github.ref_name }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: classload-${{ matrix.template }}
+          path: |
+            run-${{ matrix.template }}.json
+            junit-${{ matrix.template }}.xml

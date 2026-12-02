@@ -1,0 +1,25 @@
+# Template: stress. Climb in steps beyond expected traffic and see where it bends.
+# Start the mock with some latency so the climb shows a visible effect:
+#   classload mock --latency 20ms --jitter 30ms
+name: stress
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: stress
+    workload:
+      model: open
+      time_unit: 1s
+      prealloc_vus: 50
+      vu_pool: 600
+      stages:
+        - {duration: 15s, target: 50}
+        - {duration: 15s, target: 100}
+        - {duration: 15s, target: 200}
+        - {duration: 15s, target: 300}
+        - {duration: 10s, target: 0}
+    steps:
+      - name: home
+        http: {path: /}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.1}

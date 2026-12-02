@@ -1,0 +1,41 @@
+# Runs against the built-in local mock. For your own service, point base_url at it and add the ownership settings.
+name: load-test
+on:
+  pull_request:
+  schedule: [{ cron: "0 3 * * *" }]
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.23" }
+      - name: Run classload against the local service
+        run: |
+          go build -o classload ./cmd/classload
+          ./classload mock --listen 127.0.0.1:8787 &
+          sleep 1
+          ./classload run examples/local.yaml --summary-json run.json
+      - name: Restore baseline from the main branch
+        uses: actions/cache/restore@v4
+        with: { path: baseline.json, key: classload-baseline-main }
+        continue-on-error: true
+      - uses: lumiocraft/classload@main
+        with:
+          summary: run.json
+          baseline: baseline.json
+          thresholds: |
+            http_req_duration:p(95)<500
+            http_req_failed:rate<0.01
+          regressions: |
+            http_req_duration:p(95):+10%
+            iterations:rate:-5%
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: classload, path: "run.json\nclassload-junit.xml" }
+      - name: Save baseline on main
+        if: github.ref == 'refs/heads/main' && success()
+        run: cp run.json baseline.json
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main' && success()
+        with: { path: baseline.json, key: "classload-baseline-main-${{ github.run_id }}" }

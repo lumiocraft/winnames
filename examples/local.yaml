@@ -1,0 +1,18 @@
+# Only ever targets the built-in mock: start it with `classload mock`.
+name: local-demo
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: browse
+    workload:
+      model: closed
+      vus: 20
+      duration: 5s
+    think: {kind: uniform, min: 100ms, max: 400ms}
+    steps:
+      - name: home
+        http: {path: /}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_duration, agg: p95, op: "<", value: 300}
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}

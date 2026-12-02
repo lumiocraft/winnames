@@ -1,0 +1,25 @@
+# Template: spike. Steady base load, a sudden 10x jump, then back. Shows how quickly
+# the target recovers. Stages are explicit so the file runs with or without presets.
+name: spike
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: spike
+    workload:
+      model: open
+      time_unit: 1s
+      prealloc_vus: 50
+      vu_pool: 500
+      stages:
+        - {duration: 20s, target: 20}
+        - {duration: 5s, target: 200}
+        - {duration: 15s, target: 200}
+        - {duration: 5s, target: 20}
+        - {duration: 20s, target: 20}
+    steps:
+      - name: home
+        http: {path: /}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.05}
+  - {metric: http_req_duration, agg: p99, op: "<", value: 1000}

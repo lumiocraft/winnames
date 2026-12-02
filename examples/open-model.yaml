@@ -1,0 +1,13 @@
+# Targets the built-in mock only: start it with `classload mock --latency 20ms`.
+name: open-demo
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: browse
+    workload: {model: open, rate: 100, duration: 5s, prealloc_vus: 10, vu_pool: 50}
+    steps:
+      - name: home
+        http: {path: /}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_duration, agg: p95, op: "<", value: 100}

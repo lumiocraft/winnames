@@ -1,0 +1,56 @@
+name: classload gate
+description: Fail a pipeline when a classload run breaks its thresholds or regresses against a baseline.
+author: Lumio
+inputs:
+  summary:
+    description: Path to the classload JSON summary of the run.
+    required: true
+  thresholds:
+    description: One rule per line, as metric:expr (for example http_req_duration:p(95)<500).
+    required: false
+    default: ""
+  baseline:
+    description: Path to a baseline JSON summary. Needed for regression rules.
+    required: false
+    default: ""
+  regressions:
+    description: One rule per line, as metric:stat:+10% (lower is better) or metric:stat:-5% (higher is better).
+    required: false
+    default: ""
+  junit:
+    description: Where to write JUnit XML.
+    required: false
+    default: classload-junit.xml
+outputs:
+  exit-code:
+    description: Gate exit code (0 pass, 1 threshold or regression failed, 2 bad usage).
+    value: ${{ steps.gate.outputs.code }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version: "1.23"
+        cache: false
+    - id: gate
+      shell: bash
+      env:
+        IN_SUMMARY: ${{ inputs.summary }}
+        IN_THRESHOLDS: ${{ inputs.thresholds }}
+        IN_BASELINE: ${{ inputs.baseline }}
+        IN_REGRESSIONS: ${{ inputs.regressions }}
+        IN_JUNIT: ${{ inputs.junit }}
+      run: |
+        set -u
+        cd "${{ github.action_path }}"
+        go build -o "$RUNNER_TEMP/classload" ./cmd/classload
+        cd "$GITHUB_WORKSPACE"
+        args=(--github --summary "$IN_SUMMARY" --junit "$IN_JUNIT")
+        [ -n "$IN_BASELINE" ] && args+=(--baseline "$IN_BASELINE")
+        while IFS= read -r l; do [ -n "$l" ] && args+=(--threshold "$l"); done <<<"$IN_THRESHOLDS"
+        while IFS= read -r l; do [ -n "$l" ] && args+=(--regression "$l"); done <<<"$IN_REGRESSIONS"
+        set +e
+        "$RUNNER_TEMP/classload" gate "${args[@]}"
+        code=$?
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        exit $code

@@ -1,0 +1,27 @@
+# 100 VUs share one workload (the first weighted scenario carries it): each
+# iteration picks browse 80% of the time and search 20%. Pacing stretches every
+# iteration to 500 ms, so each VU offers about two iterations a second.
+# Pacing is read from the scenario an iteration picks, so give every weighted
+# scenario the same pacing: with it on browse only, the measured rate was
+# 253 req/s instead of 200.
+name: weights-pacing
+target: {base_url: http://localhost:8787}
+scenarios:
+  - name: browse
+    weight: 80
+    pacing: 500ms
+    graceful_stop: 2s
+    workload: {model: closed, vus: 100, duration: 20s}
+    steps:
+      - name: home
+        http: {path: /}
+        checks: [{kind: status, value: "200"}]
+  - name: search
+    weight: 20
+    pacing: 500ms
+    steps:
+      - name: q
+        http: {path: "/search?q=lamp&page=1&size=10"}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}

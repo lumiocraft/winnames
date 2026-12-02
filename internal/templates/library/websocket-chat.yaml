@@ -1,0 +1,23 @@
+# Template: WebSocket chat. Each VU opens one long-lived connection, sends messages
+# and expects the mock's /ws route to echo them back.
+name: websocket-chat
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: chat
+    workload: {model: closed, vus: 25, duration: 30s}
+    think: {kind: uniform, min: 500ms, max: 1500ms}
+    steps:
+      - name: connect
+        protocol: ws
+        ws: {action: connect, path: /ws, timeout: 3s}
+      - name: say-hello
+        protocol: ws
+        ws: {action: send, message: '{"type":"msg","text":"hello from {{vu}}"}'}
+      - name: echo
+        protocol: ws
+        ws: {action: expect, timeout: 2s}
+        checks: [{kind: body_contains, value: "hello from"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.02}
+  - {metric: checks, agg: rate, op: ">", value: 0.98}

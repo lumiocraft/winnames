@@ -1,0 +1,38 @@
+# Three workloads at once: steady readers, a login burst that starts
+# after 10s, and a fixed batch of 200 iterations.
+name: mixed-workload
+target:
+  base_url: http://localhost:8787
+feeders:
+  - {name: users, file: users.csv, strategy: circular}
+scenarios:
+  - name: readers
+    workload: {model: closed, vus: 15, duration: 30s}
+    think: {kind: exponential, mean: 200ms}
+    steps:
+      - name: list
+        http: {path: "/m/rest/items?limit=20"}
+        checks: [{kind: status, value: "200"}]
+  - name: login_burst
+    workload: {model: open, rate: 30, vu_pool: 40, duration: 15s, start_after: 10s}
+    steps:
+      - name: login
+        http:
+          method: POST
+          path: /m/auth/login
+          headers: {Content-Type: application/json}
+          body: '{"user": "{{users.user}}", "password": "{{users.password}}"}'
+        checks: [{kind: status, value: "200"}]
+  - name: batch
+    workload: {model: closed, vus: 5, iterations: 200}
+    steps:
+      - name: echo
+        http:
+          method: POST
+          path: /echo
+          headers: {Content-Type: application/json}
+          body: '{"run": "{{uuid}}", "vu": "{{vu}}"}'
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
+  - {metric: http_req_duration, scenario: readers, agg: p95, op: "<", value: 250}

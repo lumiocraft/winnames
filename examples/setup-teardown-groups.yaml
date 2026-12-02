@@ -1,0 +1,45 @@
+# Setup logs in once and shares the token. Each iteration adds to the cart and
+# records the cart line total as a custom metric (cart_qty); the steps are
+# grouped as "cart" in the report; teardown empties the cart once at the end.
+# Target: classload mock.
+name: setup-teardown-groups
+target: {base_url: http://localhost:8787}
+metrics:
+  - {name: cart_qty, kind: trend}
+setup:
+  - name: login
+    http:
+      method: POST
+      path: /login
+      headers: {Content-Type: application/json}
+      body: '{"user": "user1", "password": "password"}'
+    extract:
+      - {var: token, from: body_json, expr: token, required: true}
+teardown:
+  - name: clear_cart
+    http:
+      method: DELETE
+      path: /cart
+      headers: {Authorization: "Bearer {{token}}"}
+scenarios:
+  - name: shopper
+    workload: {model: closed, vus: 5, duration: 15s}
+    think: {kind: fixed, mean: 100ms}
+    steps:
+      - name: add
+        group: cart
+        http:
+          method: POST
+          path: /cart/add
+          headers: {Authorization: "Bearer {{token}}", Content-Type: application/json}
+          body: '{"sku": "A1", "qty": 1}'
+        record:
+          - {metric: cart_qty, from: body_json, expr: qty}
+        checks: [{kind: status, value: "200"}]
+      - name: view
+        group: cart
+        http: {path: /cart, headers: {Authorization: "Bearer {{token}}"}}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
+  - {metric: cart_qty, agg: p95, op: ">", value: 0}

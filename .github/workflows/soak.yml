@@ -1,0 +1,41 @@
+name: soak
+on:
+  push:
+    branches: ['soak-*']
+permissions:
+  contents: read
+jobs:
+  single:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: mkdir -p dist && CGO_ENABLED=0 go build -trimpath -o dist/classload ./cmd/classload
+      - name: Soak 11 minutes at 800 iterations per second
+        run: soak/soak.sh single 660 800 out-single
+      - name: Table
+        if: always()
+        run: |
+          python3 soak/analyze.py out-single/samples.csv | tee out-single/table.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: soak-single, path: out-single, retention-days: 14}
+  cluster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: mkdir -p dist && CGO_ENABLED=0 go build -trimpath -o dist/classload ./cmd/classload
+      - name: Cluster, 3 workers, 5 minutes
+        run: soak/soak.sh cluster 300 600 out-cluster
+      - name: Table
+        if: always()
+        run: |
+          python3 soak/analyze.py out-cluster/samples.csv | tee out-cluster/table.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: soak-cluster, path: out-cluster, retention-days: 14}

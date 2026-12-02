@@ -1,0 +1,28 @@
+# Page through a list endpoint. Each iteration reads one row of pages.csv
+# (offset, limit), so the load covers shallow and deep pages.
+name: search-pagination
+target:
+  base_url: http://localhost:8787
+feeders:
+  - {name: pages, file: pages.csv, strategy: random}
+scenarios:
+  - name: browse
+    workload: {model: open, rate: 40, vu_pool: 50, prealloc_vus: 10, duration: 20s}
+    steps:
+      - name: list_page
+        http: {path: "/m/rest/items?limit={{pages.limit}}&offset={{pages.offset}}"}
+        extract:
+          - {var: total, from: header, expr: x-total-count}
+          - {var: first_id, from: body_json, expr: "0.id"}
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: body_contains, value: '"id"'}
+      - name: open_first_item
+        http: {path: "/m/rest/items/{{first_id}}"}
+        checks: [{kind: status, value: "200"}]
+      - name: filter_by_tag
+        http: {path: "/m/rest/items?tag=new&limit=10"}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_duration, agg: p95, op: "<", value: 200}
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}

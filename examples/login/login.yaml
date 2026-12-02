@@ -1,0 +1,30 @@
+# Sign in, keep the token, read a protected page.
+# Targets the built-in mock only: start it with `classload mock`.
+name: login-demo
+target:
+  base_url: http://localhost:8787
+vars: {user: user1, password: password}
+scenarios:
+  - name: login-and-read
+    workload: {model: closed, vus: 10, duration: 5s}
+    think: {kind: uniform, min: 50ms, max: 150ms}
+    steps:
+      - name: login
+        http:
+          method: POST
+          path: /login
+          headers: {Content-Type: application/json}
+          body: '{"user":"{{user}}","password":"{{password}}"}'
+        extract:
+          - {var: token, from: body_json, expr: token}
+        checks:
+          - {kind: status, value: "200"}
+      - name: grades
+        http:
+          path: /grades
+          headers: {Authorization: "Bearer {{token}}"}
+        checks:
+          - {kind: status, value: "200"}
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
+  - {metric: checks, agg: rate, op: ">", value: 0.99}

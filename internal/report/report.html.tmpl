@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>classload report</title>
+<style>
+  :root {
+    --bg: #12100e;
+    --glass: rgba(255, 244, 230, 0.045);
+    --glass-hi: rgba(255, 244, 230, 0.08);
+    --edge: rgba(255, 220, 170, 0.14);
+    --edge-hi: rgba(255, 220, 170, 0.28);
+    --text: #f3ece2;
+    --muted: #a89c8c;
+    --faint: #6e6459;
+    --amber: #f5a524;
+    --copper: #e07840;
+    --green: #7cc97f;
+    --red: #e86a5e;
+    --gold: #ffd98e;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(224, 120, 64, 0.10), transparent 60%),
+      radial-gradient(900px 500px at -10% 30%, rgba(245, 165, 36, 0.07), transparent 55%),
+      radial-gradient(700px 700px at 60% 110%, rgba(190, 100, 50, 0.08), transparent 60%),
+      var(--bg);
+    min-height: 100vh;
+    padding: 40px 28px 64px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  .mono { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; flex-wrap: wrap; }
+  h1 { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; }
+  h1 .brand { color: var(--amber); }
+  .sub { color: var(--muted); margin-top: 6px; font-size: 14px; }
+  .sub b { color: var(--text); font-weight: 600; }
+
+  .verdict {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 10px 18px; border-radius: 14px;
+    font-weight: 650; font-size: 15px; letter-spacing: 0.02em;
+  }
+  .verdict.pass { color: var(--green); background: rgba(124, 201, 127, 0.10); border: 1px solid rgba(124, 201, 127, 0.35); }
+  .verdict.fail { color: var(--red); background: rgba(232, 106, 94, 0.10); border: 1px solid rgba(232, 106, 94, 0.35); }
+  .verdict.aborted { color: var(--amber); background: rgba(245, 165, 36, 0.10); border: 1px solid rgba(245, 165, 36, 0.35); }
+  .verdict .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+
+  .grid { display: grid; gap: 16px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 16px; }
+  .card {
+    background: var(--glass);
+    border: 1px solid var(--edge);
+    border-radius: 18px;
+    backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 244, 230, 0.06);
+  }
+  .kpi { padding: 18px 20px 16px; }
+  .kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--faint); margin-bottom: 8px; }
+  .kpi .value { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; }
+  .kpi .value small { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 2px; }
+  .kpi .delta { font-size: 12px; margin-top: 6px; font-weight: 600; min-height: 15px; }
+  .delta.up-bad { color: var(--red); }
+  .delta.down-good { color: var(--green); }
+  .delta.up-good { color: var(--green); }
+  .delta.down-bad { color: var(--red); }
+  .delta.neutral { color: var(--faint); }
+
+  .panel { padding: 22px 24px; margin-bottom: 16px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); font-weight: 650; margin-bottom: 16px; }
+  .panel h2 .right { float: right; text-transform: none; letter-spacing: 0; color: var(--faint); font-weight: 500; }
+
+  .two { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+
+  svg text { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .legend { display: flex; gap: 18px; margin-top: 10px; flex-wrap: wrap; }
+  .legend span { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; color: var(--faint); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; padding: 8px 10px; border-bottom: 1px solid var(--edge); }
+  td { padding: 10px; border-bottom: 1px solid rgba(255, 220, 170, 0.06); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tag { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 20px; letter-spacing: 0.04em; }
+  .tag.pass { color: var(--green); background: rgba(124, 201, 127, 0.12); }
+  .tag.fail { color: var(--red); background: rgba(232, 106, 94, 0.12); }
+
+  .hist { display: flex; align-items: flex-end; gap: 3px; height: 120px; margin-top: 6px; }
+  .hist .bar { flex: 1; background: linear-gradient(180deg, var(--gold), var(--copper)); border-radius: 3px 3px 1px 1px; min-width: 3px; opacity: 0.9; }
+  .hist .bar:hover { opacity: 1; }
+
+  .warns { border-color: rgba(245, 165, 36, 0.35); }
+  .warns ul { list-style: none; }
+  .warns li { color: var(--gold); font-size: 13.5px; padding: 6px 0 6px 24px; position: relative; }
+  .warns li::before { content: "!"; position: absolute; left: 4px; top: 6px; width: 14px; height: 14px; border-radius: 50%; background: rgba(245, 165, 36, 0.15); color: var(--amber); font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+  footer { margin-top: 34px; color: var(--faint); font-size: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  code { background: var(--glass-hi); border: 1px solid var(--edge); padding: 1px 7px; border-radius: 7px; font-size: 12.5px; }
+
+  @media print {
+    body { background: #fff; color: #1a1712; padding: 0; }
+    .card { background: #fff; border: 1px solid #ddd; box-shadow: none; backdrop-filter: none; }
+    h1 .brand { color: #b06a10; }
+    .sub, .sub b, .kpi .value, td { color: #1a1712; }
+    .kpi .label, th, .legend span, .panel h2, .panel h2 .right, footer { color: #666; }
+    .panel { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><span class="brand">classload</span> report</h1>
+      <div class="sub" id="subline"></div>
+    </div>
+    <div class="verdict pass" id="verdict"><span class="dot"></span><span id="verdict-text">PASS</span></div>
+  </header>
+
+  <div class="card panel warns" id="warns-panel" hidden>
+    <h2>Warnings</h2>
+    <ul id="warns"></ul>
+  </div>
+
+  <div class="grid kpis" id="kpis"></div>
+
+  <div class="card panel" id="latency-panel">
+    <h2>Latency over time <span class="right">p50 / p95 / p99, ms</span></h2>
+    <div id="latchart"></div>
+    <div class="legend" id="latlegend">
+      <span><i style="background:#7cc97f"></i>p50</span>
+      <span><i style="background:#f5a524"></i>p95</span>
+      <span><i style="background:#e86a5e"></i>p99</span>
+      <span id="svc-legend" hidden><i style="background:transparent;border-top:2px dashed #ffd98e;height:0"></i>p95 uncorrected</span>
+      <span><i style="background:rgba(245,165,36,.25);height:10px;border-radius:3px"></i>active VUs</span>
+    </div>
+  </div>
+
+  <div class="grid two">
+    <div class="card panel">
+      <h2>Throughput <span class="right">requests/s</span></h2>
+      <div id="rpschart"></div>
+    </div>
+    <div class="card panel" id="hist-panel">
+      <h2>Latency distribution <span class="right">ms</span></h2>
+      <div class="hist" id="hist"></div>
+      <div class="legend"><span id="histnote"></span></div>
+    </div>
+  </div>
+
+  <div class="card panel" id="steps-panel" hidden>
+    <h2>Steps</h2>
+    <table id="steps"><thead><tr><th>Scenario</th><th>Step</th><th class="num">Requests</th><th class="num">Failed</th><th class="num">p50</th><th class="num">p95</th><th class="num">p99</th><th class="num">max</th><th class="num">p95 uncorr.</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="card panel" id="thresh-panel">
+    <h2>Thresholds</h2>
+    <table id="thresh"><thead><tr><th>Check</th><th>Expression</th><th class="num">Actual</th><th>Verdict</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="card panel" id="compare-panel" hidden>
+    <h2>Run vs run <span class="right">baseline vs this run</span></h2>
+    <table id="compare"><thead><tr><th>Metric</th><th class="num">Baseline</th><th class="num">This run</th><th class="num">Change</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <footer>
+    <span id="foot-left">generated by <b>classload</b> &middot; self-contained report, no external assets</span>
+    <span class="mono" id="foot-right"></span>
+  </footer>
+</div>
+
+<script id="run-data" type="application/json">
+__RUN_DATA_JSON__
+</script>
+<script>
+const D = JSON.parse(document.getElementById('run-data').textContent);
+const NS = 'http://www.w3.org/2000/svg';
+const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function humanDur(sec) {
+  sec = Math.round(sec);
+  const m = Math.floor(sec / 60), s = sec % 60;
+  if (m === 0) return s + 's';
+  return m + 'm ' + s + 's';
+}
+function fmtTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+
+// Header
+const meta = D.meta || {};
+document.title = 'classload report - ' + (meta.name || 'run');
+let sub = 'scenario <b>' + esc(meta.name || 'run') + '</b>';
+if (meta.target) sub += ' &middot; target <b class="mono">' + esc(meta.target) + '</b>';
+if (meta.started) sub += ' &middot; ' + esc(fmtTime(meta.started));
+if (meta.durationSec) sub += ' &middot; duration <b>' + esc(humanDur(meta.durationSec)) + '</b>';
+document.getElementById('subline').innerHTML = sub;
+
+const v = document.getElementById('verdict'), vt = document.getElementById('verdict-text');
+if (meta.state === 'aborted') {
+  v.className = 'verdict aborted'; vt.textContent = 'ABORTED';
+} else if (meta.passed) {
+  v.className = 'verdict pass'; vt.textContent = 'PASS';
+} else {
+  v.className = 'verdict fail'; vt.textContent = 'THRESHOLDS FAILED';
+}
+
+// Warnings
+if (meta.warnings && meta.warnings.length) {
+  document.getElementById('warns-panel').hidden = false;
+  const ul = document.getElementById('warns');
+  for (const w of meta.warnings) {
+    const li = document.createElement('li');
+    li.textContent = w;
+    ul.appendChild(li);
+  }
+}
+
+// KPI cards
+const kpis = document.getElementById('kpis');
+for (const k of (D.kpis || [])) {
+  const d = document.createElement('div');
+  d.className = 'card kpi';
+  const delta = k.delta ? '<div class="delta ' + esc(k.delta.cls) + '">' + esc(k.delta.text) + '</div>' : '<div class="delta"></div>';
+  d.innerHTML = '<div class="label">' + esc(k.label) + '</div>' +
+    '<div class="value">' + esc(k.value) + (k.unit ? '<small>' + esc(k.unit) + '</small>' : '') + '</div>' + delta;
+  kpis.appendChild(d);
+}
+
+// Generic multi-line chart with VU area, pure SVG
+function lineChart(mount, series, opts) {
+  const W = 1120, H = 300, P = { l: 46, r: 46, t: 12, b: 30 };
+  const svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', preserveAspectRatio: 'none', style: 'display:block' });
+  const n = series[0].data.length;
+  const all = series.flatMap(s => s.data);
+  const max = Math.max(...all, 1) * 1.12;
+  const x = i => P.l + (W - P.l - P.r) * i / Math.max(n - 1, 1);
+  const y = v => H - P.b - (H - P.t - P.b) * v / max;
+  for (let g = 0; g <= 4; g++) {
+    const gy = P.t + (H - P.t - P.b) * g / 4;
+    svg.appendChild(el('line', { x1: P.l, x2: W - P.r, y1: gy, y2: gy, stroke: 'rgba(255,220,170,0.07)', 'stroke-width': 1 }));
+    const t = el('text', { x: P.l - 8, y: gy + 4, 'text-anchor': 'end', 'font-size': 10.5, fill: '#6e6459' });
+    t.textContent = Math.round(max * (4 - g) / 4);
+    svg.appendChild(t);
+  }
+  const labels = opts.labels || [];
+  const nL = labels.length;
+  const step = Math.max(1, Math.ceil(n / 8));
+  for (let i = 0; i < n; i += step) {
+    const t = el('text', { x: x(i), y: H - 8, 'text-anchor': 'middle', 'font-size': 10.5, fill: '#6e6459' });
+    t.textContent = labels[Math.min(nL - 1, Math.round(i * Math.max(nL - 1, 0) / Math.max(n - 1, 1)))] || '';
+    svg.appendChild(t);
+  }
+  if (opts.area && opts.area.length) {
+    const amax = Math.max(...opts.area, 1);
+    const ay = v => H - P.b - (H - P.t - P.b) * v / (amax * 1.05);
+    let d = 'M ' + x(0) + ' ' + ay(opts.area[0]);
+    for (let i = 1; i < n; i++) d += ' L ' + x(i) + ' ' + ay(opts.area[i]);
+    d += ' L ' + x(n - 1) + ' ' + (H - P.b) + ' L ' + x(0) + ' ' + (H - P.b) + ' Z';
+    svg.appendChild(el('path', { d, fill: 'rgba(245,165,36,0.10)' }));
+    const t = el('text', { x: W - P.r + 8, y: P.t + 12, 'font-size': 10.5, fill: '#6e6459' });
+    t.textContent = 'VUs'; svg.appendChild(t);
+  }
+  for (const s of series) {
+    let d = 'M ' + x(0) + ' ' + y(s.data[0]);
+    for (let i = 1; i < n; i++) d += ' L ' + x(i) + ' ' + y(s.data[i]);
+    const attrs = { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+    if (s.dashed) attrs['stroke-dasharray'] = '6 4';
+    svg.appendChild(el('path', attrs));
+  }
+  document.getElementById(mount).appendChild(svg);
+}
+
+const lat = D.latency || {};
+const labels = lat.labels || [];
+
+// Latency panel: hidden when the snapshot carried no percentile series.
+if (lat.p95 && lat.p95.length) {
+  const series = [
+    { data: lat.p50, color: '#7cc97f' },
+    { data: lat.p95, color: '#f5a524' },
+    { data: lat.p99, color: '#e86a5e' },
+  ];
+  if (lat.service_p95 && lat.service_p95.length) {
+    series.push({ data: lat.service_p95, color: '#ffd98e', dashed: true });
+    document.getElementById('svc-legend').hidden = false;
+  }
+  lineChart('latchart', series, { labels, area: lat.vus || [] });
+} else {
+  document.getElementById('latency-panel').hidden = true;
+}
+
+// Throughput
+if (D.rps && D.rps.length) {
+  lineChart('rpschart', [{ data: D.rps, color: '#f5a524' }], { labels });
+} else {
+  document.getElementById('rpschart').innerHTML = '<div style="color:var(--faint);font-size:13px">no interval data</div>';
+}
+
+// Histogram: hidden when the snapshot carried no bucket export.
+if (D.hist && D.hist.length) {
+  const hist = document.getElementById('hist');
+  const hmax = Math.max(...D.hist, 1);
+  D.hist.forEach((val, i) => {
+    const b = document.createElement('div');
+    b.className = 'bar';
+    b.style.height = Math.max(1.5, val / hmax * 100) + '%';
+    b.title = (D.histLabels[i] || '?') + ' ms: ' + val;
+    hist.appendChild(b);
+  });
+  const p95 = (D.kpis || []).find(k => k.label === 'p95 latency');
+  document.getElementById('histnote').textContent =
+    (p95 ? 'p95 = ' + p95.value + ' ' + (p95.unit || 'ms') + ' - ' : '') + 'hover bars for bucket counts';
+} else {
+  document.getElementById('hist-panel').hidden = true;
+}
+
+// Steps
+if (D.steps && D.steps.length) {
+  document.getElementById('steps-panel').hidden = false;
+  const sb = document.querySelector('#steps tbody');
+  const f1 = x => (Math.round(x * 10) / 10).toString();
+  for (const s of D.steps) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + esc(s.scenario) + '</td><td>' + esc(s.step) + '</td>' +
+      '<td class="num">' + esc(String(s.count)) + '</td><td class="num">' + esc(String(s.failed)) + '</td>' +
+      '<td class="num">' + esc(f1(s.p50)) + '</td><td class="num">' + esc(f1(s.p95)) + '</td>' +
+      '<td class="num">' + esc(f1(s.p99)) + '</td><td class="num">' + esc(f1(s.max)) + '</td>' +
+      '<td class="num">' + esc(f1(s.svcP95)) + '</td>';
+    sb.appendChild(tr);
+  }
+}
+
+// Thresholds
+if (D.thresholds && D.thresholds.length) {
+  const tb = document.querySelector('#thresh tbody');
+  for (const t of D.thresholds) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + esc(t.check) + '</td><td class="mono" style="color:var(--muted)">' + esc(t.expr) + '</td>' +
+      '<td class="num">' + esc(t.actual) + '</td>' +
+      '<td><span class="tag ' + (t.pass ? 'pass' : 'fail') + '">' + (t.pass ? 'PASS' : 'FAIL') + '</span></td>';
+    tb.appendChild(tr);
+  }
+} else {
+  document.getElementById('thresh-panel').hidden = true;
+}
+
+// Compare
+if (D.compare && D.compare.length) {
+  document.getElementById('compare-panel').hidden = false;
+  const cb = document.querySelector('#compare tbody');
+  for (const r of D.compare) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + esc(r.label) + '</td><td class="num">' + esc(r.base) + '</td>' +
+      '<td class="num">' + esc(r.now) + '</td>' +
+      '<td class="num"><span class="delta ' + esc(r.cls) + '">' + esc(r.change) + '</span></td>';
+    cb.appendChild(tr);
+  }
+}
+
+// Footer
+document.getElementById('foot-left').innerHTML =
+  'generated by <b>classload ' + esc(meta.version || '') + '</b> &middot; self-contained report, no external assets';
+document.getElementById('foot-right').textContent =
+  (meta.started || '') + (meta.state ? ' · ' + meta.state : '');
+</script>
+</body>
+</html>

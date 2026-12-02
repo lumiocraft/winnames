@@ -1,0 +1,15 @@
+# Push past a token bucket on purpose. 429 is the expected answer here,
+# so the check accepts 200 and 429 and the threshold watches other failures.
+name: rate-limit-probe
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: hammer
+    workload: {model: open, rate: 200, vu_pool: 50, duration: 10s}
+    steps:
+      - name: limited
+        http:
+          path: /m/limited/limited
+          headers: {x-api-key: "key-{{vu}}"}
+        checks:
+          - {kind: status_in, value: "200,429"}

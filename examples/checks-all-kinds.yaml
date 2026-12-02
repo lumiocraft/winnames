@@ -1,0 +1,48 @@
+# One step per check kind, against the mock. Every check here should pass.
+# Kinds: status, status_in, body_contains, body_not_contains, body_regex,
+# json_eq, json_exists, latency_lt, header_eq, header_contains.
+name: checks-all-kinds
+target: {base_url: http://localhost:8787}
+scenarios:
+  - name: checks
+    workload: {model: closed, vus: 2, duration: 5s}
+    think: {kind: fixed, mean: 50ms}
+    steps:
+      - name: echo_json
+        http:
+          method: POST
+          path: /echo?a=1
+          headers: {Content-Type: application/json}
+          body: '{"n": 5, "name": "widget"}'
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: status_in, value: "200,201"}
+          - {kind: status_in, value: "2xx"}
+          - {kind: body_contains, value: widget}
+          - {kind: body_not_contains, value: "injected failure"}
+          - {kind: body_regex, value: '"json":\{"n":5'}
+          - {kind: json_eq, expr: method, value: POST}
+          - {kind: json_eq, expr: json.n, value: "5"}
+          - {kind: json_exists, expr: json.name}
+          - {kind: header_contains, expr: content-type, value: json}
+          - {kind: latency_lt, value: 500ms}
+      - name: item
+        http: {path: /m/rest/items/1}
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: header_eq, expr: content-type, value: application/json}
+          - {kind: json_eq, expr: id, value: "1"}
+          - {kind: json_exists, expr: tags.0}
+      - name: search
+        http: {path: "/search?q=red+lamp&page=1&size=2"}
+        checks:
+          - {kind: json_eq, expr: q, value: red lamp}
+          - {kind: json_eq, expr: results.0.name, value: red lamp 001}
+          - {kind: body_regex, value: '"total":\s*[0-9]+'}
+      - name: teapot
+        http: {path: /status/418}
+        checks:
+          - {kind: status, value: "418"}
+          - {kind: status_in, value: "4xx"}
+thresholds:
+  - {metric: checks, agg: rate, op: ">=", value: 1}
