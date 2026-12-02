@@ -1,0 +1,23 @@
+# GraphQL over HTTP against the mock's /echo route: the mock reflects the
+# posted JSON, so the checks prove the operation was sent as GraphQL.
+# Run: classload mock & then classload run examples/graphql-echo.yaml
+name: graphql-echo
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: get-user
+    workload: {model: closed, vus: 2, iterations: 5}
+    steps:
+      - name: get-user
+        graphql:
+          path: /echo # the mock's reflector; real servers usually take the default /graphql
+          query: "query GetUser($id: ID!) { user(id: $id) { id name } }"
+          variables: {id: "{{user_id}}"}
+          operation_name: GetUser
+        extract:
+          - {var: echoed, from: body_json, expr: json.query}
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: json_exists, expr: json.variables.id}
+          - {kind: json_eq, expr: json.operationName, value: GetUser}
+vars: {user_id: u7}

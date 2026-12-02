@@ -1,0 +1,10 @@
+steps:
+  - name: login
+    http:
+      method: POST
+      path: /login
+      headers: {Content-Type: application/json}
+      body: '{"user": "{{users.user}}", "password": "{{users.password}}"}'
+    extract:
+      - {var: token, from: body_json, expr: token, required: true}
+    checks: [{kind: status, value: "200"}]

@@ -1,0 +1,34 @@
+# Template: login. Each virtual user signs in with a row from data/users.csv (circular),
+# keeps the token and reads a protected page. Targets the built-in mock only:
+#   classload mock   (listens on localhost:8787; users user1..user9999, password "password")
+name: login
+target:
+  base_url: http://localhost:8787
+feeders:
+  - {name: users, file: data/users.csv, format: csv, strategy: circular}
+scenarios:
+  - name: login-and-read
+    workload: {model: closed, vus: 10, duration: 30s}
+    think: {kind: uniform, min: 200ms, max: 800ms}
+    steps:
+      - name: login
+        http:
+          method: POST
+          path: /login
+          headers: {Content-Type: application/json}
+          body: '{"user":"{{users.user}}","password":"{{users.password}}"}'
+        extract:
+          - {var: token, from: body_json, expr: token}
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: latency_lt, value: "500ms"}
+      - name: grades
+        http:
+          path: /grades
+          headers: {Authorization: "Bearer {{token}}"}
+        checks:
+          - {kind: status, value: "200"}
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
+  - {metric: http_req_duration, scenario: login-and-read, step: login, agg: p95, op: "<", value: 400}
+  - {metric: checks, agg: rate, op: ">", value: 0.99}

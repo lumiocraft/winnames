@@ -1,0 +1,18 @@
+load-test:
+  image: golang:1.23
+  stage: test
+  script:
+    - go build -o classload ./cmd/classload
+    -     - ./classload mock --listen 127.0.0.1:8787 &
+    - sleep 1
+    - ./classload run examples/local.yaml --summary-json run.json
+    - ./classload gate --summary run.json --baseline baseline.json
+        --threshold 'http_req_duration:p(95)<500'
+        --threshold 'http_req_failed:rate<0.01'
+        --regression 'http_req_duration:p(95):+10%'
+        --junit junit.xml
+  artifacts:
+    when: always
+    paths: [run.json]
+    reports:
+      junit: junit.xml

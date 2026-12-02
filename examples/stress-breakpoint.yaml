@@ -1,0 +1,19 @@
+# Only ever targets the built-in mock. Ramps the arrival rate until the error
+# rate threshold fails; the run stops there and the report shows the load at that point.
+name: find-the-knee
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: ramp
+    workload:
+      model: open
+      rate: 500
+      vu_pool: 200
+      duration: 2m
+      profile: breakpoint
+    steps:
+      - name: home
+        http: {path: /}
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.05, abort_on_fail: true}
+  - {metric: http_req_duration, agg: p95, op: "<", value: 500, abort_on_fail: true}

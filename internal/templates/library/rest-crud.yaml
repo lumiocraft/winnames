@@ -1,0 +1,36 @@
+# Template: REST CRUD. Create, read, update, delete one record per iteration against the
+# mock's item store (/m/rest/items). The server assigns the id; the next steps reuse it.
+name: rest-crud
+target:
+  base_url: http://localhost:8787
+  request_timeout: 5s
+scenarios:
+  - name: crud
+    workload: {model: closed, vus: 15, duration: 30s}
+    think: {kind: uniform, min: 50ms, max: 150ms}
+    steps:
+      - name: create
+        http:
+          method: POST
+          path: /m/rest/items
+          headers: {Content-Type: application/json}
+          body: '{"name":"widget-{{uuid}}","price":9.5,"stock":3}'
+        extract:
+          - {var: id, from: body_json, expr: id}
+        checks: [{kind: status, value: "201"}]
+      - name: read
+        http: {path: "/m/rest/items/{{id}}"}
+        checks: [{kind: status, value: "200"}]
+      - name: update
+        http:
+          method: PUT
+          path: "/m/rest/items/{{id}}"
+          headers: {Content-Type: application/json}
+          body: '{"name":"widget-renamed","price":11,"stock":2}'
+        checks: [{kind: status, value: "200"}]
+      - name: delete
+        http: {method: DELETE, path: "/m/rest/items/{{id}}"}
+        checks: [{kind: status_in, value: "200,204"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
+  - {metric: http_req_duration, agg: p95, op: "<", value: 300}

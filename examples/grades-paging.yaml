@@ -1,0 +1,46 @@
+# Log in, then walk a user's grades page by page. Needs a session, so this
+# also shows a token carried from one step to the next.
+name: grades-paging
+target:
+  base_url: http://localhost:8787
+feeders:
+  - {name: users, file: users.csv, strategy: circular}
+scenarios:
+  - name: student
+    workload: {model: closed, vus: 10, duration: 15s}
+    think: {kind: fixed, mean: 100ms}
+    steps:
+      - name: login
+        http:
+          method: POST
+          path: /login
+          headers: {Content-Type: application/json}
+          body: '{"user": "{{users.user}}", "password": "{{users.password}}"}'
+        extract:
+          - {var: token, from: body_json, expr: token}
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: body_contains, value: '"token"'}
+      - name: grades_page_1
+        http:
+          path: /grades?page=1&size=10
+          headers: {Authorization: "Bearer {{token}}"}
+        extract:
+          - {var: pages, from: body_json, expr: pages}
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: body_contains, value: '"grades"'}
+      - name: grades_page_2
+        http:
+          path: /grades?page=2&size=10
+          headers: {Authorization: "Bearer {{token}}"}
+        checks: [{kind: status, value: "200"}]
+      - name: logout
+        http:
+          method: POST
+          path: /logout
+          headers: {Authorization: "Bearer {{token}}"}
+        checks: [{kind: status, value: "204"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01, abort_on_fail: true}
+  - {metric: http_req_duration, agg: p95, op: "<", value: 300}

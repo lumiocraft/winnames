@@ -1,0 +1,7 @@
+# Shows the safety refusal. Nothing is sent: the run stops before any traffic.
+name: refused-demo
+target: {base_url: "https://staging.internal.example"}
+scenarios:
+  - name: a
+    workload: {model: closed, vus: 1, duration: 1s}
+    steps: [{name: x, http: {path: /}}]

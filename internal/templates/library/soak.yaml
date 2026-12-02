@@ -1,0 +1,33 @@
+# Template: soak. Moderate load held for a long time to find leaks and slow decay.
+# The demo length is 3 minutes so it finishes quickly. For a real soak change the
+# stage durations to 2h or more; nothing else needs to change.
+name: soak
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: soak
+    workload:
+      model: closed
+      stages:
+        - {duration: 20s, target: 30}
+        - {duration: 140s, target: 30}
+        - {duration: 20s, target: 0}
+    think: {kind: uniform, min: 300ms, max: 900ms}
+    steps:
+      - name: login
+        http:
+          method: POST
+          path: /login
+          headers: {Content-Type: application/json}
+          body: '{"user":"user{{vu}}","password":"password"}'
+        extract:
+          - {var: token, from: body_json, expr: token}
+        checks: [{kind: status, value: "200"}]
+      - name: grades
+        http:
+          path: /grades
+          headers: {Authorization: "Bearer {{token}}"}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
+  - {metric: http_req_duration, agg: p95, op: "<", value: 300}

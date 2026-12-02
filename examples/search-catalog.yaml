@@ -1,0 +1,26 @@
+# Search with paging on the mock top-level /search route. Each iteration takes one
+# row of search-terms.csv (q, page, size), then asks for page 2 of the same query.
+# Feeder values are not URL-encoded for you, so the path wraps q in {{urlencode ...}}.
+name: search-catalog
+target:
+  base_url: http://localhost:8787
+feeders:
+  - {name: terms, file: search-terms.csv, strategy: circular}
+scenarios:
+  - name: searcher
+    workload: {model: closed, vus: 8, duration: 15s}
+    think: {kind: uniform, min: 50ms, max: 200ms}
+    steps:
+      - name: search
+        http: {path: "/search?q={{urlencode terms.q}}&page={{terms.page}}&size={{terms.size}}"}
+        extract:
+          - {var: pages, from: body_json, expr: pages}
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: body_contains, value: '"results"'}
+      - name: next_page
+        http: {path: "/search?q={{urlencode terms.q}}&page=2&size={{terms.size}}"}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
+  - {metric: http_req_duration, agg: p95, op: "<", value: 200}

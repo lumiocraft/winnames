@@ -1,0 +1,7 @@
+dist/
+*.exe
+classload
+!cmd/classload
+*.test
+run.json
+report.html

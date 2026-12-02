@@ -1,0 +1,24 @@
+# Template: breakpoint. Raise the arrival rate until a threshold with abort_on_fail
+# trips, then report the rate where it broke. Uses the breakpoint preset.
+# Targets the mock's rate-limited route (/m/limited/limited: 50 req/s per client, burst 10),
+# so the knee shows up near 50 req/s. Start the mock with: classload mock
+name: breakpoint
+target:
+  base_url: http://localhost:8787
+scenarios:
+  - name: find-the-knee
+    workload:
+      model: open
+      profile: breakpoint
+      rate: 100
+      time_unit: 1s
+      prealloc_vus: 50
+      vu_pool: 1000
+      duration: 2m
+    steps:
+      - name: home
+        http: {path: /m/limited/limited}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.02, abort_on_fail: true}
+  - {metric: http_req_duration, agg: p95, op: "<", value: 500, abort_on_fail: true}

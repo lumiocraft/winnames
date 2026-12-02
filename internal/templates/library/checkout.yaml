@@ -1,0 +1,56 @@
+# Template: checkout. A weighted shopper journey: browse, add to cart, pay.
+# 70% of the arrival rate browses only, 30% signs in, fills a cart and pays. Uses the
+# mock's catalogue (/m/rest/items), auth and cart (/m/auth/login, /m/auth/cart/add) and /echo as the payment step.
+name: checkout
+target:
+  base_url: http://localhost:8787
+feeders:
+  - {name: users, file: data/users.csv, format: csv, strategy: circular}
+vars:
+  sku: "SKU-1042"
+scenarios:
+  - name: browse-only
+    workload: {model: open, rate: 14, time_unit: 1s, prealloc_vus: 20, vu_pool: 100, duration: 45s}
+    think: {kind: uniform, min: 300ms, max: 1s}
+    steps:
+      - name: home
+        http: {path: /}
+        checks: [{kind: status, value: "200"}]
+      - name: product
+        http: {path: /m/rest/items/7}
+        checks: [{kind: status, value: "200"}]
+  - name: buyer
+    workload: {model: open, rate: 6, time_unit: 1s, prealloc_vus: 10, vu_pool: 60, duration: 45s}
+    think: {kind: uniform, min: 300ms, max: 1s}
+    steps:
+      - name: login
+        http:
+          method: POST
+          path: /m/auth/login
+          headers: {Content-Type: application/json}
+          body: '{"user":"{{users.user}}","password":"{{users.password}}"}'
+        extract:
+          - {var: token, from: body_json, expr: token}
+        checks: [{kind: status, value: "200"}]
+      - name: add-to-cart
+        http:
+          method: POST
+          path: /m/auth/cart/add
+          headers: {Content-Type: application/json, Authorization: "Bearer {{token}}"}
+          body: '{"sku":"{{sku}}","qty":1}'
+        extract:
+          - {var: cart_sku, from: body_json, expr: sku}
+        checks:
+          - {kind: status, value: "200"}
+      - name: pay
+        http:
+          method: POST
+          path: /echo
+          headers: {Content-Type: application/json}
+          body: '{"sku":"{{cart_sku}}","card":"4242-test","total":19.90}'
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: body_contains, value: "19.9"}
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
+  - {metric: http_req_duration, scenario: buyer, step: pay, agg: p99, op: "<", value: 800}

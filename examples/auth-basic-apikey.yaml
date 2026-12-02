@@ -1,0 +1,15 @@
+# Basic auth, read from the environment.
+# Target: the mock /echo route, which redacts credential headers in its answer.
+name: auth-kinds
+target: {base_url: http://localhost:8787}
+auth: {kind: basic, user: "${CL_USER}", password: "${CL_PASS}"}
+scenarios:
+  - name: basic
+    workload: {model: closed, vus: 3, duration: 3s}
+    think: {kind: fixed, mean: 100ms}
+    steps:
+      - name: echo
+        http: {path: /echo}
+        checks: [{kind: status, value: "200"}]
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}

@@ -1,0 +1,31 @@
+# Same journey, but each iteration signs in as the next user from users.csv (feeder, circular).
+# Targets the built-in mock only: start it with `classload mock`.
+name: login-demo
+target:
+  base_url: http://localhost:8787
+feeders:
+  - {name: users, file: users.csv, format: csv, strategy: circular}
+scenarios:
+  - name: login-and-read
+    workload: {model: closed, vus: 10, duration: 5s}
+    think: {kind: uniform, min: 50ms, max: 150ms}
+    steps:
+      - name: login
+        http:
+          method: POST
+          path: /login
+          headers: {Content-Type: application/json}
+          body: '{"user":"{{users.user}}","password":"{{users.password}}"}'
+        extract:
+          - {var: token, from: body_json, expr: token}
+        checks:
+          - {kind: status, value: "200"}
+      - name: grades
+        http:
+          path: /grades
+          headers: {Authorization: "Bearer {{token}}"}
+        checks:
+          - {kind: status, value: "200"}
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
+  - {metric: checks, agg: rate, op: ">", value: 0.99}

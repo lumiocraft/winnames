@@ -1,0 +1,18 @@
+# Credentials go in auth:, never in step headers. The token comes from the environment
+# (CL_TOKEN, required), never from the file. Target: the mock /echo route,
+# which redacts the Authorization header in its answer.
+name: auth-helper
+target: {base_url: http://localhost:8787}
+auth: {kind: bearer, token: "${CL_TOKEN}"}
+scenarios:
+  - name: calls
+    workload: {model: closed, vus: 5, duration: 5s}
+    think: {kind: fixed, mean: 100ms}
+    steps:
+      - name: echo
+        http: {path: /echo}
+        checks:
+          - {kind: status, value: "200"}
+          - {kind: body_contains, value: "[redacted]"}
+thresholds:
+  - {metric: http_req_failed, agg: rate, op: "<", value: 0.01}
