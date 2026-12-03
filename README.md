@@ -1,5 +1,7 @@
 # winnames
 
+[![CI](https://github.com/lumiocraft/winnames/actions/workflows/ci.yml/badge.svg)](https://github.com/lumiocraft/winnames/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/lumiocraft/winnames?color=555555)](https://github.com/lumiocraft/winnames/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE) ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-2ea44f)
+
 Find file names that break on Windows, or break when files move between Windows, Linux and macOS. Report-only by default. Python standard library only, no network, no telemetry.
 
 Typical case: a repo, a backup or a zip made on Linux or macOS will not check out, extract or sync on Windows, and the error message does not tell you which file is the problem.
